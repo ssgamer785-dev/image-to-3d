@@ -1,0 +1,104 @@
+<meta name='viewport' content='width=device-width, initial-scale=1'/><!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>2D Image → 3D Model Converter</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #111; color: #fff; text-align: center; }
+    .box { width: 90%; max-width: 600px; margin: 30px auto; padding: 20px; border-radius: 10px; background: #222; }
+    input, button { padding: 12px; margin-top: 10px; border-radius: 8px; border: none; width: 95%; }
+    button { background: #4CAF50; color: white; cursor: pointer; }
+    button:hover { background: #45A049; }
+    #preview { width: 200px; margin: 20px auto; }
+  </style>
+</head>
+<body>
+
+  <h1>2D Image → 3D Model Converter</h1>
+
+  <div class="box">
+    <h3>Upload Image</h3>
+    <input type="file" id="imageInput" accept="image/*">
+
+    <img id="preview" />
+
+    <button onclick="convertTo3D()">Convert To 3D Model</button>
+
+    <p id="status"></p>
+
+    <a id="downloadLink" style="display:none; color:#4CAF50; font-size:20px;" download="model.glb">
+      Download 3D Model (GLB)
+    </a>
+  </div>
+
+<script>
+  // Show Preview
+  document.getElementById("imageInput").onchange = function(event) {
+    const img = document.getElementById("preview");
+    img.src = URL.createObjectURL(event.target.files[0]);
+  };
+
+  async function convertTo3D() {
+    const file = document.getElementById("imageInput").files[0];
+    if (!file) return alert("Please upload an image!");
+
+    document.getElementById("status").innerText = "Uploading image...";
+
+    const apiKey = "tsk_AqTlTmFMXPqCEj9rLkL4Gz1C5-g8JPVfsmnsIOnXi9P";  // ← Replace with Tripo API key
+
+    // Step 1 -- Upload Image
+    const formData = new FormData();
+    formData.append("image", file);
+
+    const uploadRes = await fetch("https://api.tripo3d.ai/v1/upload", {
+      method: "POST",
+      headers: { "X-API-Key": apiKey },
+      body: formData
+    });
+
+    const uploadData = await uploadRes.json();
+    const imageUrl = uploadData.url;
+
+    document.getElementById("status").innerText = "Image uploaded. Creating 3D model...";
+
+    // Step 2 -- Create Model
+    const createRes = await fetch("https://api.tripo3d.ai/v1/image-to-3d", {
+      method: "POST",
+      headers: {
+        "X-API-Key": apiKey,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ image_url: imageUrl })
+    });
+
+    const createData = await createRes.json();
+    const taskId = createData.task_id;
+
+    // Step 3 -- Wait Until Ready
+    let modelUrl = null;
+
+    while (!modelUrl) {
+      document.getElementById("status").innerText = "Processing...";
+
+      const statusRes = await fetch(`https://api.tripo3d.ai/v1/tasks/${taskId}`, {
+        headers: { "X-API-Key": apiKey }
+      });
+      const statusData = await statusRes.json();
+
+      if (statusData.status === "completed") {
+        modelUrl = statusData.result.model;
+        break;
+      }
+
+      await new Promise(r => setTimeout(r, 3000));
+    }
+
+    document.getElementById("status").innerText = "Model Ready!";
+    const a = document.getElementById("downloadLink");
+    a.href = modelUrl;
+    a.style.display = "block";
+  }
+</script>
+
+</body>
+</html>
